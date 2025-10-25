@@ -1,0 +1,292 @@
+openapi: 3.1.0
+info:
+  title: TwinKey Coordinator API
+  version: 0.1.0
+
+paths:
+  /tables:
+    get:
+      summary: List registered tables
+      operationId: listTables
+      tags:
+        - Tables
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/TableSummary' }
+    post:
+      summary: Register a new table
+      operationId: createTable
+      tags:
+        - Tables
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TableDefinitionCreate' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TableDefinition' }
+        '409':
+          description: Table already exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tables/{tableName}:
+    parameters:
+      - $ref: '#/components/parameters/TableName'
+    get:
+      summary: Get table definition
+      operationId: getTable
+      tags:
+        - Tables
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TableDefinition' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      summary: Delete a table (and all records)
+      operationId: deleteTable
+      tags:
+        - Tables
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tables/{tableName}/records:
+    parameters:
+      - $ref: '#/components/parameters/TableName'
+    post:
+      summary: Create a record (fails if exists)
+      operationId: createRecord
+      tags:
+        - Records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordPutRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Record' }
+        '409':
+          description: Already exists
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    put:
+      summary: Upsert a record (create or replace)
+      operationId: upsertRecord
+      tags:
+        - Records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RecordPutRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Record' }
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Record' }
+
+  /tables/{tableName}/records/{pk}/{sk}:
+    parameters:
+      - $ref: '#/components/parameters/TableName'
+      - $ref: '#/components/parameters/PK'
+      - $ref: '#/components/parameters/SK'
+    get:
+      summary: Read record by key
+      operationId: getRecord
+      tags:
+        - Records
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Record' }
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+    delete:
+      summary: Delete a record
+      operationId: deleteRecord
+      tags:
+        - Records
+      responses:
+        '204':
+          description: Deleted
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /tables/{tableName}/query:
+    parameters:
+      - $ref: '#/components/parameters/TableName'
+    post:
+      summary: Query records by partition key
+      operationId: queryRecords
+      tags:
+        - Records
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/QueryRequest' }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueryResponse' }
+
+  /tables/{tableName}/scan:
+    parameters:
+      - $ref: '#/components/parameters/TableName'
+    get:
+      summary: Scan all items (for testing only)
+      operationId: scanTable
+      tags:
+        - Records
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QueryResponse' }
+
+components:
+  parameters:
+    TableName:
+      name: tableName
+      in: path
+      required: true
+      schema: { type: string }
+      description: Logical table name
+    PK:
+      name: pk
+      in: path
+      required: true
+      schema: { type: string }
+      description: Partition key
+    SK:
+      name: sk
+      in: path
+      required: true
+      schema: { type: string }
+      description: Sort key
+
+  schemas:
+    TableSummary:
+      type: object
+      properties:
+        tableName: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    TableDefinitionCreate:
+      type: object
+      required: [tableName, keySchema]
+      properties:
+        tableName: { type: string }
+        keySchema: { $ref: '#/components/schemas/KeySchema' }
+
+    TableDefinition:
+      allOf:
+        - $ref: '#/components/schemas/TableDefinitionCreate'
+        - type: object
+          properties:
+            createdAt: { type: string, format: date-time }
+
+    KeySchema:
+      type: object
+      required: [partitionKey, sortKey]
+      properties:
+        partitionKey:
+          type: string
+          description: Name of attribute used for partitioning
+        sortKey:
+          type: string
+          description: Name of attribute used for sorting (optional within partition)
+
+    RecordPutRequest:
+      type: object
+      required: [pk, sk, attributes]
+      properties:
+        pk: { type: string }
+        sk: { type: string }
+        attributes:
+          type: object
+          description: Arbitrary JSON payload
+
+    Record:
+      type: object
+      properties:
+        pk: { type: string }
+        sk: { type: string }
+        attributes: { type: object }
+
+    QueryRequest:
+      type: object
+      required: [pk]
+      properties:
+        pk: { type: string }
+        skBeginsWith:
+          type: string
+          description: Optional prefix for sort key filtering
+
+    QueryResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Record' }
+        count: { type: integer }
+
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+
+tags:
+  - name: Tables
+    description: Manage tables and schemas
+  - name: Records
+    description: CRUD operations over table records
